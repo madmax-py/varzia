@@ -12,7 +12,8 @@ Rails.application.routes.draw do
   end
 
   resources :memes, only: [ :index, :show, :create, :destroy ] do
-    resource :laugh, only: [ :create, :destroy ]
+    resource :laugh, only: [ :create, :destroy ], controller: "reactions", defaults: { reaction: "laughs" }
+    resource :skull, only: [ :create, :destroy ], controller: "reactions", defaults: { reaction: "skulls" }
     resources :comments, only: [ :index, :create ]
   end
   resources :comments, only: :destroy

@@ -196,6 +196,72 @@ class MemesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ theirs.id ], response.parsed_body["memes"].pluck("id")
   end
 
+  test "features this week's memes with the most laughs first" do
+    good = @ciclano.memes.create!(caption: "bom", laugh_count: 5)
+    best = @ciclano.memes.create!(caption: "melhor", laugh_count: 9, created_at: 6.days.ago)
+    tied = @ciclano.memes.create!(caption: "empatado", laugh_count: 5, created_at: 1.day.ago)
+    @ciclano.memes.create!(caption: "velho", laugh_count: 50, created_at: 8.days.ago)
+    @ciclano.memes.create!(caption: "sem risada")
+    @ciclano.memes.create!(caption: "apagado", laugh_count: 50, deleted_at: Time.current)
+
+    get memes_url(feed: "featured"), headers: @headers
+
+    assert_equal [ best, good, tied ].map(&:id), response.parsed_body["memes"].pluck("id")
+    assert_nil response.parsed_body["next_cursor"]
+  end
+
+  test "skulls push a meme down the featured list, and out of it" do
+    buried = @ciclano.memes.create!(caption: "enterrado", laugh_count: 9, skull_count: 7)
+    good = @ciclano.memes.create!(caption: "bom", laugh_count: 5)
+    @ciclano.memes.create!(caption: "morto", laugh_count: 3, skull_count: 3)
+
+    get memes_url(feed: "featured"), headers: @headers
+
+    assert_equal [ good, buried ].map(&:id), response.parsed_body["memes"].pluck("id")
+    assert_equal 9, response.parsed_body["memes"].last["laugh_count"]
+  end
+
+  test "only the author knows how many skulls a meme has" do
+    mine = @fulano.memes.create!(caption: "meu", laugh_count: 1, skull_count: 2)
+    theirs = @ciclano.memes.create!(caption: "dele", laugh_count: 1, skull_count: 2)
+
+    get meme_url(mine), headers: @headers
+    assert_equal 2, response.parsed_body["meme"]["skull_count"]
+
+    get meme_url(theirs), headers: @headers
+    assert_not response.parsed_body["meme"].key?("skull_count")
+  end
+
+  test "paginates the featured memes even when the last one listed changes its count" do
+    # Many ties on purpose: the date and the id break them.
+    freeze_time { 45.times { |i| @ciclano.memes.create!(caption: "meme #{i}", laugh_count: 1 + i / 10) } }
+    expected = Meme.featured.ids
+
+    get memes_url(feed: "featured"), headers: @headers
+    first = response.parsed_body
+    Meme.find(first["memes"].last["id"]).update!(laugh_count: 100)
+    get memes_url(feed: "featured", before: first["next_cursor"]), headers: @headers
+    second = response.parsed_body
+    get memes_url(feed: "featured", before: second["next_cursor"]), headers: @headers
+    third = response.parsed_body
+
+    assert_equal expected, [ first, second, third ].flat_map { |page| page["memes"].pluck("id") }
+    assert_nil third["next_cursor"]
+  end
+
+  test "refuses a cursor from another feed" do
+    meme = @ciclano.memes.create!(caption: "oi", laugh_count: 1)
+
+    get memes_url(feed: "featured", before: meme.id), headers: @headers
+    assert_response :bad_request
+
+    get memes_url(feed: "featured", before: "1:#{meme.id}"), headers: @headers
+    assert_response :bad_request
+
+    get memes_url(before: "1:#{meme.id}"), headers: @headers
+    assert_response :bad_request
+  end
+
   test "lists one author's memes" do
     theirs = @ciclano.memes.create!(caption: "dele")
     @fulano.memes.create!(caption: "meu")

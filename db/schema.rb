@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -127,10 +127,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_210000) do
     t.datetime "deleted_at"
     t.datetime "removed_at"
     t.datetime "created_at", null: false
+    t.integer "skull_count", default: 0, null: false
     t.index ["author_id", "created_at"], name: "index_memes_on_author_id_and_created_at"
     t.index ["community_id", "created_at"], name: "index_memes_on_community_id_and_created_at"
     t.index ["created_at"], name: "index_memes_on_created_at_visible", where: "((deleted_at IS NULL) AND (removed_at IS NULL))"
     t.check_constraint "laugh_count >= 0", name: "memes_laugh_count_check"
+    t.check_constraint "skull_count >= 0", name: "memes_skull_count_check"
   end
 
   create_table "moderation_actions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -223,6 +225,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_210000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "skulls", primary_key: ["user_id", "meme_id"], force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "meme_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["meme_id", "created_at"], name: "index_skulls_on_meme_id_and_created_at"
+  end
+
   create_table "subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "user_id", null: false
     t.uuid "plan_id", null: false
@@ -286,6 +295,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_210000) do
   add_foreign_key "reports", "users", column: "reporter_id"
   add_foreign_key "reports", "users", column: "resolved_by_id"
   add_foreign_key "sessions", "users", on_delete: :cascade
+  add_foreign_key "skulls", "memes", on_delete: :cascade
+  add_foreign_key "skulls", "users", on_delete: :cascade
   add_foreign_key "subscriptions", "plans"
   add_foreign_key "subscriptions", "users"
 end

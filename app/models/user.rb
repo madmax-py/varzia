@@ -16,6 +16,7 @@ class User < ApplicationRecord
   has_many :memes, foreign_key: :author_id, inverse_of: :author
   has_many :comments, foreign_key: :author_id, inverse_of: :author
   has_many :laughs, dependent: :delete_all
+  has_many :skulls, dependent: :delete_all
   has_many :laughed_memes, through: :laughs, source: :meme
 
   has_many :active_follows, class_name: "Follow", foreign_key: :follower_id, inverse_of: :follower, dependent: :delete_all
