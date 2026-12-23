@@ -12,6 +12,9 @@ class Meme < ApplicationRecord
   has_many :laughs, dependent: :delete_all
   has_many :comments
 
+  # Browsers send line breaks as CRLF, which would count twice in the limit.
+  normalizes :caption, with: ->(caption) { caption.gsub("\r\n", "\n") }
+
   validates :caption, length: { maximum: 2_000 }
   validates :caption, presence: { message: "can't be blank without media" }, if: -> { media.empty? }
   validates :media, length: { maximum: MAX_MEDIA, message: "can have at most #{MAX_MEDIA} files" }

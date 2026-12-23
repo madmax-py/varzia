@@ -184,6 +184,29 @@ class MemesControllerTest < ActionDispatch::IntegrationTest
     assert_not other.reload.deleted?
   end
 
+  test "lists only people the user follows" do
+    theirs = @ciclano.memes.create!(caption: "dele")
+    @fulano.memes.create!(caption: "meu")
+
+    get memes_url(feed: "following"), headers: @headers
+    assert_equal [], response.parsed_body["memes"]
+
+    Follow.create!(follower: @fulano, followed: @ciclano)
+    get memes_url(feed: "following"), headers: @headers
+    assert_equal [ theirs.id ], response.parsed_body["memes"].pluck("id")
+  end
+
+  test "lists one author's memes" do
+    theirs = @ciclano.memes.create!(caption: "dele")
+    @fulano.memes.create!(caption: "meu")
+
+    get memes_url(author: "ciclano"), headers: @headers
+    assert_equal [ theirs.id ], response.parsed_body["memes"].pluck("id")
+
+    get memes_url(author: "ninguem"), headers: @headers
+    assert_response :not_found
+  end
+
   private
     def upload(name)
       file_fixture_upload(name, "image/png")

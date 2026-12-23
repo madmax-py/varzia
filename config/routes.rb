@@ -5,7 +5,11 @@ Rails.application.routes.draw do
 
   resource :registration, only: :create
   resource :session, only: [ :create, :destroy ]
-  get "me" => "me#show"
+  resource :me, only: [ :show, :update ], controller: "me"
+
+  resources :users, only: [ :index, :show ], param: :username do
+    resource :follow, only: [ :create, :destroy ]
+  end
 
   resources :memes, only: [ :index, :show, :create, :destroy ] do
     resource :laugh, only: [ :create, :destroy ]

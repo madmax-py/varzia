@@ -4,8 +4,12 @@ class MemesController < ApplicationController
   rate_limit to: 30, within: 1.hour, by: -> { current_user.id }, only: :create, with: -> { render json: { error: "too_many_requests" }, status: :too_many_requests }
 
   # Most recent first. To get the next page, send `next_cursor` back as `before`.
+  # `feed=following` keeps only people the user follows, and `author` (a
+  # username) only that person's memes.
   def index
     memes = Meme.visible_to(current_user).recent
+    memes = memes.where(author_id: current_user.active_follows.select(:followed_id)) if params[:feed] == "following"
+    memes = memes.where(author: User.visible_to(current_user).find_by!(username: params[:author].to_s)) if params[:author].present?
 
     if params[:before].present?
       # Not limited to visible memes: the cursor may have been deleted meanwhile.
@@ -15,7 +19,7 @@ class MemesController < ApplicationController
     end
 
     # One extra row tells whether there is a next page.
-    memes = memes.includes(:author, media: { file_attachment: :blob }).limit(PAGE_SIZE + 1).to_a
+    memes = memes.includes(author: { avatar_attachment: :blob }, media: { file_attachment: :blob }).limit(PAGE_SIZE + 1).to_a
     page = memes.first(PAGE_SIZE)
 
     render json: { memes: memes_json(page), next_cursor: (page.last.id if memes.size > PAGE_SIZE) }
@@ -54,7 +58,7 @@ class MemesController < ApplicationController
       memes.map do |meme|
         meme.as_json(only: %i[ id caption laugh_count created_at ]).merge(
           laughed: laughed_ids.include?(meme.id),
-          author: meme.author.as_json,
+          author: user_json(meme.author),
           media: meme.media.map { |media| media_json(media) }
         )
       end

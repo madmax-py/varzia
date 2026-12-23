@@ -12,7 +12,7 @@ class SessionsController < ApplicationController
       render_inactive(user)
     else
       session = start_session_for(user)
-      render json: { user: user.as_json(only: MeController::FIELDS), token: session.token }, status: :created
+      render json: { user: me_json(user), token: session.token }, status: :created
     end
   end
 

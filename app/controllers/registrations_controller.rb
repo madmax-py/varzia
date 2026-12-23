@@ -7,7 +7,7 @@ class RegistrationsController < ApplicationController
 
     if user.save
       session = start_session_for(user)
-      render json: { user: user.as_json(only: MeController::FIELDS), token: session.token }, status: :created
+      render json: { user: me_json(user), token: session.token }, status: :created
     else
       render json: { errors: user.errors }, status: :unprocessable_content
     end

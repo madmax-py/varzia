@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -251,7 +251,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.citext "email", null: false
     t.string "password_hash", null: false
     t.string "display_name"
-    t.string "avatar_url"
     t.text "bio"
     t.string "status", default: "active", null: false
     t.datetime "created_at", null: false
