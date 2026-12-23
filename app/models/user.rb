@@ -30,6 +30,8 @@ class User < ApplicationRecord
 
   validates :username, presence: true, uniqueness: true, format: { with: /\A[a-zA-Z0-9_]{3,30}\z/ }
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  # Nil is covered by has_secure_password, and skipped when the password isn't changing.
+  validates :password, length: { minimum: 8 }, allow_nil: true
 
   normalizes :email, with: ->(email) { email.strip.downcase }
   normalizes :username, with: ->(username) { username.strip.delete_prefix("@") }

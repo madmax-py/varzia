@@ -33,6 +33,13 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert response.parsed_body.dig("errors", "password").present?
   end
 
+  test "rejects a password under 8 characters" do
+    post registration_url, params: { user: { username: "curta", email: "curta@example.com", password: "1234567" } }, as: :json
+
+    assert_response :unprocessable_content
+    assert response.parsed_body.dig("errors", "password").present?
+  end
+
   test "requires the user wrapper" do
     post registration_url, params: { username: "solto" }, as: :json
 
