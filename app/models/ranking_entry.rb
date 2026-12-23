@@ -1,4 +1,5 @@
 # Derived from laughs and rebuilt by a job; treat as read-only in the app.
+# Nothing fills it yet: Ranking reads the laughs directly.
 class RankingEntry < ApplicationRecord
   enum :scope, { user: "user", community: "community" }, validate: true
   enum :period, { week: "week", month: "month" }, validate: true

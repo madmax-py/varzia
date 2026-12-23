@@ -11,6 +11,8 @@ Rails.application.routes.draw do
     resource :follow, only: [ :create, :destroy ]
   end
 
+  resource :ranking, only: :show
+
   resources :memes, only: [ :index, :show, :create, :destroy ] do
     resource :laugh, only: [ :create, :destroy ], controller: "reactions", defaults: { reaction: "laughs" }
     resource :skull, only: [ :create, :destroy ], controller: "reactions", defaults: { reaction: "skulls" }
