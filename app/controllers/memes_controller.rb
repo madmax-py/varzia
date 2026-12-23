@@ -6,13 +6,15 @@ class MemesController < ApplicationController
   # Most recent first. To get the next page, send `next_cursor` back as `before`.
   # `feed=following` keeps only people the user follows, `feed=featured` lists
   # this week's memes by laughs minus skulls, and `author` (a username) keeps only
-  # that person's memes.
+  # that person's memes. `tag` (a slug) keeps only memes with it.
   def index
     featured = params[:feed] == "featured"
     memes = Meme.visible_to(current_user)
     memes = featured ? memes.featured : memes.recent
     memes = memes.where(author_id: current_user.active_follows.select(:followed_id)) if params[:feed] == "following"
     memes = memes.where(author: User.visible_to(current_user).find_by!(username: params[:author].to_s)) if params[:author].present?
+
+    memes = memes.tagged(Tag.slug_for(params[:tag])) if params[:tag].present?
 
     if params[:before].present?
       # Not limited to visible memes: the cursor may have been deleted meanwhile.
@@ -24,7 +26,7 @@ class MemesController < ApplicationController
     end
 
     # One extra row tells whether there is a next page.
-    memes = memes.includes(author: { avatar_attachment: :blob }, media: { file_attachment: :blob }).limit(PAGE_SIZE + 1).to_a
+    memes = memes.includes(:tags, author: { avatar_attachment: :blob }, media: { file_attachment: :blob }).limit(PAGE_SIZE + 1).to_a
     page = memes.first(PAGE_SIZE)
 
     if memes.size > PAGE_SIZE
@@ -42,9 +44,10 @@ class MemesController < ApplicationController
 
   # Multipart when there are files: `meme[caption]` and, for each file in
   # order, `meme[media][][file]` followed by an optional `meme[media][][alt_text]`.
+  # Tags are names, with or without the #: `meme[tags][]`.
   def create
-    attributes = params.expect(meme: [ :caption, media: [ [ :file, :alt_text ] ] ])
-    meme = current_user.memes.new(caption: attributes[:caption])
+    attributes = params.expect(meme: [ :caption, media: [ [ :file, :alt_text ] ], tags: [] ])
+    meme = current_user.memes.new(caption: attributes[:caption], tag_names: attributes[:tags])
     Array(attributes[:media]).each_with_index do |item, position|
       meme.media.build(position:, alt_text: item[:alt_text], upload: item[:file])
     end
@@ -71,6 +74,7 @@ class MemesController < ApplicationController
           **reactions.fetch(meme.id),
           comment_count: comment_counts.fetch(meme.id, 0),
           author: user_json(meme.author),
+          tags: meme.tags.sort_by(&:slug).map { |tag| tag_json(tag) },
           media: meme.media.map { |media| media_json(media) }
         )
       end

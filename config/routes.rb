@@ -12,6 +12,7 @@ Rails.application.routes.draw do
   end
 
   resource :ranking, only: :show
+  resources :tags, only: [ :index, :show ], param: :slug
 
   resources :memes, only: [ :index, :show, :create, :destroy ] do
     resource :laugh, only: [ :create, :destroy ], controller: "reactions", defaults: { reaction: "laughs" }

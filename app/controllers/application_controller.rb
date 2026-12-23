@@ -11,6 +11,8 @@ class ApplicationController < ActionController::API
       user.as_json.merge(avatar_url: (url_for(user.avatar) if user.avatar.attached?))
     end
 
+    def tag_json(tag) = tag.as_json(only: %i[ slug name ])
+
     # The owner also sees private fields.
     def me_json(user)
       user_json(user).merge(user.as_json(only: %i[ email status ]))
