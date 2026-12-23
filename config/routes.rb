@@ -13,5 +13,7 @@ Rails.application.routes.draw do
 
   resources :memes, only: [ :index, :show, :create, :destroy ] do
     resource :laugh, only: [ :create, :destroy ]
+    resources :comments, only: [ :index, :create ]
   end
+  resources :comments, only: :destroy
 end

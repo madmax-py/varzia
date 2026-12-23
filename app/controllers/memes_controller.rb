@@ -54,10 +54,12 @@ class MemesController < ApplicationController
   private
     def memes_json(memes)
       laughed_ids = current_user.laughs.where(meme_id: memes.map(&:id)).pluck(:meme_id).to_set
+      comment_counts = Comment.visible_to(current_user).where(meme_id: memes.map(&:id)).group(:meme_id).count
 
       memes.map do |meme|
         meme.as_json(only: %i[ id caption laugh_count created_at ]).merge(
           laughed: laughed_ids.include?(meme.id),
+          comment_count: comment_counts.fetch(meme.id, 0),
           author: user_json(meme.author),
           media: meme.media.map { |media| media_json(media) }
         )

@@ -1,3 +1,4 @@
+# Conversations have two levels: root comments and their replies.
 class Comment < ApplicationRecord
   belongs_to :meme
   belongs_to :author, class_name: "User"
@@ -6,11 +7,28 @@ class Comment < ApplicationRecord
 
   has_many :replies, class_name: "Comment", foreign_key: :parent_id, inverse_of: :parent
 
-  validates :body, presence: true
-  validate :parent_on_same_meme
+  # Browsers send line breaks as CRLF, which would count twice in the limit.
+  normalizes :body, with: ->(body) { body.gsub("\r\n", "\n").strip }
+
+  validates :body, presence: true, length: { maximum: 1_000 }
+  validate :parent_on_same_meme, :parent_is_root
 
   scope :visible, -> { where(deleted_at: nil) }
   scope :roots, -> { where(parent_id: nil) }
+  scope :blocked_for, ->(user) {
+    where(author_id: user.active_blocks.select(:blocked_id)).or(where(author_id: user.passive_blocks.select(:blocker_id)))
+  }
+  # Hides anyone on either side of a block, along with the replies they got.
+  scope :unblocked_for, ->(user) {
+    blocked = unscoped.blocked_for(user).select(:id)
+    where.not(id: blocked).and(unscoped.where(parent_id: nil).or(unscoped.where.not(parent_id: blocked)))
+  }
+  scope :visible_to, ->(user) { visible.unblocked_for(user) }
+  # Root comments, keeping the deleted ones that still hold a conversation.
+  scope :threads_for, ->(user) {
+    roots.unblocked_for(user)
+      .and(unscoped.visible.or(unscoped.where(id: unscoped.visible_to(user).where.not(parent_id: nil).select(:parent_id))))
+  }
 
   def deleted? = deleted_at.present?
 
@@ -21,5 +39,9 @@ class Comment < ApplicationRecord
   private
     def parent_on_same_meme
       errors.add(:parent, "must belong to the same meme") if parent && parent.meme_id != meme_id
+    end
+
+    def parent_is_root
+      errors.add(:parent, "must be a root comment") if parent&.parent_id
     end
 end
