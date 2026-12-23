@@ -221,15 +221,12 @@ class MemesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 9, response.parsed_body["memes"].last["laugh_count"]
   end
 
-  test "only the author knows how many skulls a meme has" do
-    mine = @fulano.memes.create!(caption: "meu", laugh_count: 1, skull_count: 2)
-    theirs = @ciclano.memes.create!(caption: "dele", laugh_count: 1, skull_count: 2)
+  test "tells how many skulls a meme has" do
+    meme = @ciclano.memes.create!(caption: "dele", laugh_count: 1, skull_count: 2)
 
-    get meme_url(mine), headers: @headers
-    assert_equal 2, response.parsed_body["meme"]["skull_count"]
+    get meme_url(meme), headers: @headers
 
-    get meme_url(theirs), headers: @headers
-    assert_not response.parsed_body["meme"].key?("skull_count")
+    assert_equal [ 1, 2 ], response.parsed_body["meme"].values_at("laugh_count", "skull_count")
   end
 
   test "paginates the featured memes even when the last one listed changes its count" do
@@ -253,9 +250,6 @@ class MemesControllerTest < ActionDispatch::IntegrationTest
     meme = @ciclano.memes.create!(caption: "oi", laugh_count: 1)
 
     get memes_url(feed: "featured", before: meme.id), headers: @headers
-    assert_response :bad_request
-
-    get memes_url(feed: "featured", before: "1:#{meme.id}"), headers: @headers
     assert_response :bad_request
 
     get memes_url(before: "1:#{meme.id}"), headers: @headers

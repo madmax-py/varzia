@@ -16,10 +16,11 @@ class MemesController < ApplicationController
 
     if params[:before].present?
       # Not limited to visible memes: the cursor may have been deleted meanwhile.
-      id, score = featured ? read_featured_cursor(params[:before].to_s) : params[:before].to_s
-      cursor = Meme.find_by(id:)
+      # The featured cursor is "<score>:<id>"; the others are just the id.
+      id, score = params[:before].to_s.split(":", 2).reverse
+      cursor = Meme.find_by(id:) if score.to_s.match?(featured ? /\A\d{1,10}\z/ : /\A\z/)
       return render json: { error: "invalid_cursor" }, status: :bad_request unless cursor
-      memes = featured ? memes.ranked_below(cursor, score) : memes.older_than(cursor)
+      memes = featured ? memes.ranked_below(cursor, score.to_i) : memes.older_than(cursor)
     end
 
     # One extra row tells whether there is a next page.
@@ -28,7 +29,7 @@ class MemesController < ApplicationController
 
     if memes.size > PAGE_SIZE
       last = page.last
-      next_cursor = featured ? featured_cursor(last) : last.id
+      next_cursor = featured ? "#{last.score}:#{last.id}" : last.id
     end
 
     render json: { memes: memes_json(page), next_cursor: }
@@ -61,20 +62,6 @@ class MemesController < ApplicationController
   end
 
   private
-    # Encrypted: the score would tell how many skulls the meme has.
-    def featured_cursor(meme) = cursor_encryptor.encrypt_and_sign([ meme.id, meme.score ])
-
-    def read_featured_cursor(cursor)
-      cursor_encryptor.decrypt_and_verify(cursor)
-    rescue ActiveSupport::MessageEncryptor::InvalidMessage
-      nil
-    end
-
-    def cursor_encryptor
-      key = Rails.application.key_generator.generate_key("featured cursor", ActiveSupport::MessageEncryptor.key_len)
-      ActiveSupport::MessageEncryptor.new(key, url_safe: true, serializer: JSON)
-    end
-
     def memes_json(memes)
       reactions = reactions_json(memes)
       comment_counts = Comment.visible_to(current_user).where(meme_id: memes.map(&:id)).group(:meme_id).count

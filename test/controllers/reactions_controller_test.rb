@@ -17,7 +17,7 @@ class ReactionsControllerTest < ActionDispatch::IntegrationTest
     2.times do
       post meme_laugh_url(@meme), headers: @headers
       assert_response :success
-      assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false }, response.parsed_body)
+      assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false, "skull_count" => 0 }, response.parsed_body)
     end
 
     assert_equal 1, @meme.laughs.count
@@ -30,7 +30,7 @@ class ReactionsControllerTest < ActionDispatch::IntegrationTest
     2.times do
       delete meme_laugh_url(@meme), headers: @headers
       assert_response :success
-      assert_equal({ "laughed" => false, "laugh_count" => 1, "skulled" => false }, response.parsed_body)
+      assert_equal({ "laughed" => false, "laugh_count" => 1, "skulled" => false, "skull_count" => 0 }, response.parsed_body)
     end
   end
 
@@ -43,11 +43,11 @@ class ReactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, @meme.reload.laugh_count
   end
 
-  test "gives one skull, even when repeated, without telling the count" do
+  test "gives one skull, even when repeated" do
     2.times do
       post meme_skull_url(@meme), headers: @headers
       assert_response :success
-      assert_equal({ "laughed" => false, "laugh_count" => 0, "skulled" => true }, response.parsed_body)
+      assert_equal({ "laughed" => false, "laugh_count" => 0, "skulled" => true, "skull_count" => 1 }, response.parsed_body)
     end
 
     assert_equal 1, @meme.reload.skull_count
@@ -57,10 +57,10 @@ class ReactionsControllerTest < ActionDispatch::IntegrationTest
   test "one reaction takes the place of the other" do
     post meme_laugh_url(@meme), headers: @headers
     post meme_skull_url(@meme), headers: @headers
-    assert_equal({ "laughed" => false, "laugh_count" => 0, "skulled" => true }, response.parsed_body)
+    assert_equal({ "laughed" => false, "laugh_count" => 0, "skulled" => true, "skull_count" => 1 }, response.parsed_body)
 
     post meme_laugh_url(@meme), headers: @headers
-    assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false }, response.parsed_body)
+    assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false, "skull_count" => 0 }, response.parsed_body)
     assert_equal 0, @meme.reload.skull_count
   end
 
@@ -72,21 +72,13 @@ class ReactionsControllerTest < ActionDispatch::IntegrationTest
 
     @meme.laughs.create!(user: @user)
     delete meme_skull_url(@meme), headers: @headers
-    assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false }, response.parsed_body)
+    assert_equal({ "laughed" => true, "laugh_count" => 1, "skulled" => false, "skull_count" => 0 }, response.parsed_body)
   end
 
   test "the reaction can't be changed by a parameter" do
     post meme_laugh_url(@meme, reaction: "skulls"), headers: @headers
 
     assert_equal [ 1, 0 ], [ @meme.laughs.count, @meme.skulls.count ]
-  end
-
-  test "the author sees how many skulls the meme got" do
-    @meme.skulls.create!(user: @user)
-
-    post meme_laugh_url(@meme), headers: auth_headers_for(users(:ciclano))
-
-    assert_equal 1, response.parsed_body["skull_count"]
   end
 
   test "can't give a skull to a meme the user can't see" do
