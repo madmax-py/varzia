@@ -11,5 +11,7 @@ class Community < ApplicationRecord
 
   normalizes :slug, with: ->(slug) { slug.strip.downcase }
 
+  scope :visible_to, ->(user) { where(is_private: false).or(where(id: user.community_memberships.select(:community_id))) }
+
   def to_param = slug
 end

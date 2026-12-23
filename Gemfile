@@ -34,6 +34,9 @@ gem "image_processing", "~> 2.3"
 # image_processing 2 no longer brings it in; Active Storage loads it on its own when needed
 gem "ruby-vips", "~> 2.3", require: false
 
+# Reads the real type and dimensions of uploaded images, without system libraries
+gem "fastimage"
+
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 gem "rack-cors"
 

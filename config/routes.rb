@@ -6,4 +6,8 @@ Rails.application.routes.draw do
   resource :registration, only: :create
   resource :session, only: [ :create, :destroy ]
   get "me" => "me#show"
+
+  resources :memes, only: [ :index, :show, :create, :destroy ] do
+    resource :laugh, only: [ :create, :destroy ]
+  end
 end

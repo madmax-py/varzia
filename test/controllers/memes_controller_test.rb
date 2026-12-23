@@ -1,0 +1,213 @@
+require "test_helper"
+
+class MemesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @fulano = users(:fulano)
+    @ciclano = users(:ciclano)
+    @headers = auth_headers_for(@fulano)
+  end
+
+  test "requires a token" do
+    get memes_url
+    assert_response :unauthorized
+
+    post memes_url, params: { meme: { caption: "oi" } }
+    assert_response :unauthorized
+  end
+
+  test "posts a text meme" do
+    post memes_url, params: { meme: { caption: "Quando o VAR anula o gol" } }, headers: @headers, as: :json
+
+    assert_response :created
+    meme = response.parsed_body["meme"]
+    assert_equal "Quando o VAR anula o gol", meme["caption"]
+    assert_equal 0, meme["laugh_count"]
+    assert_equal false, meme["laughed"]
+    assert_equal [], meme["media"]
+    assert_equal "fulano", meme.dig("author", "username")
+    assert_not meme["author"].key?("email")
+  end
+
+  test "posts a carousel, keeping the order, types and dimensions" do
+    post_meme media: [ { file: upload("meme.png"), alt_text: "Amarelo" }, { file: upload("meme.gif") }, { file: upload("meme.jpg"), alt_text: "Vermelho" } ]
+
+    assert_response :created
+    media = response.parsed_body.dig("meme", "media")
+    assert_equal %w[ image gif image ], media.pluck("media_type")
+    assert_equal [ [ 40, 30 ], [ 20, 20 ], [ 30, 40 ] ], media.map { |item| item.values_at("width", "height") }
+    assert_equal [ "Amarelo", nil, "Vermelho" ], media.pluck("alt_text")
+
+    get media.first["url"]
+    follow_redirect!
+    assert_response :success
+    assert_equal file_fixture("meme.png").binread, response.body.b
+  end
+
+  test "refuses an empty meme" do
+    post memes_url, params: { meme: { caption: " " } }, headers: @headers, as: :json
+
+    assert_response :unprocessable_content
+    assert response.parsed_body["errors"].key?("caption")
+  end
+
+  test "refuses a file that is not an image, whatever its name says" do
+    assert_no_difference [ "Meme.count", "ActiveStorage::Blob.count" ] do
+      post_meme media: [ { file: upload("meme.png") }, { file: upload("fake.png") } ]
+    end
+
+    assert_response :unprocessable_content
+    assert_equal [ "media[1].file" ], response.parsed_body["errors"].keys
+  end
+
+  test "refuses media without an uploaded file" do
+    post memes_url, params: { meme: { media: [ { file: "nao-e-arquivo" } ] } }, headers: @headers, as: :json
+
+    assert_response :unprocessable_content
+    assert_equal [ "media[0].file" ], response.parsed_body["errors"].keys
+  end
+
+  test "refuses more than 10 files" do
+    post_meme media: Array.new(11) { { file: upload("meme.png") } }
+
+    assert_response :unprocessable_content
+    assert response.parsed_body["errors"].key?("media")
+  end
+
+  test "refuses files over the size limit" do
+    original = MemeMedia::MAX_FILE_SIZE
+    silence_warnings { MemeMedia.const_set(:MAX_FILE_SIZE, 10) }
+    post_meme media: [ { file: upload("meme.png") } ]
+
+    assert_response :unprocessable_content
+  ensure
+    silence_warnings { MemeMedia.const_set(:MAX_FILE_SIZE, original) }
+  end
+
+  test "paginates the feed from newest to oldest without gaps or repeats" do
+    # Same timestamp on purpose: the id breaks the tie.
+    freeze_time { 45.times { |i| @ciclano.memes.create!(caption: "meme #{i}") } }
+
+    pages = []
+    cursor = nil
+    loop do
+      get memes_url, params: { before: cursor }.compact, headers: @headers
+      assert_response :success
+      pages << response.parsed_body["memes"].pluck("id")
+      cursor = response.parsed_body["next_cursor"]
+      break if cursor.nil?
+    end
+
+    assert_equal [ 20, 20, 5 ], pages.map(&:size)
+    assert_equal Meme.recent.ids, pages.flatten
+  end
+
+  test "refuses an unknown cursor" do
+    get memes_url, params: { before: "nada" }, headers: @headers
+
+    assert_response :bad_request
+  end
+
+  test "does not run more queries when the feed has more memes" do
+    post_meme media: [ { file: upload("meme.png") } ]
+    get memes_url, headers: @headers
+    few = count_queries { get memes_url, headers: @headers }
+
+    3.times { post_meme media: [ { file: upload("meme.png") }, { file: upload("meme.gif") } ] }
+    many = count_queries { get memes_url, headers: @headers }
+
+    assert_equal few, many
+  end
+
+  test "feed marks the memes the user laughed at" do
+    laughed = @ciclano.memes.create!(caption: "bom")
+    other = @ciclano.memes.create!(caption: "ruim")
+    laughed.laughs.create!(user: @fulano)
+    other.laughs.create!(user: @ciclano)
+
+    get memes_url, headers: @headers
+
+    assert_equal({ laughed.id => true, other.id => false }, response.parsed_body["memes"].to_h { |meme| meme.values_at("id", "laughed") })
+  end
+
+  test "hides deleted, moderated and blocked memes, on both sides of a block" do
+    beltrano = User.create!(username: "beltrano", email: "beltrano@example.com", password: "password")
+    hidden = [
+      @fulano.memes.create!(caption: "apagado", deleted_at: Time.current),
+      @fulano.memes.create!(caption: "removido", removed_at: Time.current),
+      @ciclano.memes.create!(caption: "bloqueei"),
+      beltrano.memes.create!(caption: "me bloqueou")
+    ]
+    Block.create!(blocker: @fulano, blocked: @ciclano)
+    Block.create!(blocker: beltrano, blocked: @fulano)
+    visible = @fulano.memes.create!(caption: "aparece")
+
+    assert_feed [ visible ]
+    hidden.each { |meme| assert_not_found { get meme_url(meme), headers: @headers } }
+  end
+
+  test "only members see memes from private communities" do
+    open = Community.create!(slug: "aberta", name: "Aberta", owner: @ciclano)
+    closed = Community.create!(slug: "fechada", name: "Fechada", owner: @ciclano, is_private: true)
+    open_meme = @ciclano.memes.create!(caption: "aberto", community: open)
+    closed_meme = @ciclano.memes.create!(caption: "fechado", community: closed)
+
+    assert_feed [ open_meme ]
+    assert_not_found { get meme_url(closed_meme), headers: @headers }
+
+    closed.members.create!(user: @fulano)
+    assert_feed [ closed_meme, open_meme ]
+  end
+
+  test "shows a meme" do
+    meme = @ciclano.memes.create!(caption: "oi")
+
+    get meme_url(meme), headers: @headers
+
+    assert_response :success
+    assert_equal meme.id, response.parsed_body.dig("meme", "id")
+  end
+
+  test "answers 404 for unknown or malformed ids" do
+    assert_not_found { get meme_url(SecureRandom.uuid), headers: @headers }
+    assert_not_found { get meme_url("nada"), headers: @headers }
+  end
+
+  test "deletes only the user's own memes" do
+    mine = @fulano.memes.create!(caption: "meu")
+    other = @ciclano.memes.create!(caption: "dele")
+
+    delete meme_url(mine), headers: @headers
+    assert_response :no_content
+    assert mine.reload.deleted?
+
+    assert_not_found { delete meme_url(other), headers: @headers }
+    assert_not other.reload.deleted?
+  end
+
+  private
+    def upload(name)
+      file_fixture_upload(name, "image/png")
+    end
+
+    def post_meme(**attributes)
+      post memes_url, params: { meme: attributes }, headers: @headers
+    end
+
+    def assert_feed(memes)
+      get memes_url, headers: @headers
+      assert_equal memes.map(&:id), response.parsed_body["memes"].pluck("id")
+    end
+
+    def assert_not_found
+      yield
+      assert_response :not_found
+      assert_equal "not_found", response.parsed_body["error"]
+    end
+
+    def count_queries(&)
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:name].in?([ "SCHEMA", "TRANSACTION" ]) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &)
+      count
+    end
+end

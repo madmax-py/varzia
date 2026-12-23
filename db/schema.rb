@@ -10,10 +10,38 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "active_storage_attachments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "record_type", null: false
+    t.uuid "record_id", null: false
+    t.uuid "blob_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["blob_id"], name: "index_active_storage_attachments_on_blob_id"
+    t.index ["record_type", "record_id", "name", "blob_id"], name: "index_active_storage_attachments_uniqueness", unique: true
+  end
+
+  create_table "active_storage_blobs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "key", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.text "metadata"
+    t.string "service_name", null: false
+    t.bigint "byte_size", null: false
+    t.string "checksum"
+    t.datetime "created_at", null: false
+    t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
+  end
+
+  create_table "active_storage_variant_records", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "blob_id", null: false
+    t.string "variation_digest", null: false
+    t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
 
   create_table "blocks", primary_key: ["blocker_id", "blocked_id"], force: :cascade do |t|
     t.uuid "blocker_id", null: false
@@ -53,7 +81,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.string "role", default: "member", null: false
     t.datetime "joined_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.index ["user_id"], name: "index_community_members_on_user_id"
-    t.check_constraint "role::text = ANY (ARRAY['owner'::character varying, 'moderator'::character varying, 'member'::character varying]::text[])", name: "community_members_role_check"
+    t.check_constraint "role::text = ANY (ARRAY['owner'::character varying::text, 'moderator'::character varying::text, 'member'::character varying::text])", name: "community_members_role_check"
   end
 
   create_table "follows", primary_key: ["follower_id", "followed_id"], force: :cascade do |t|
@@ -74,7 +102,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
   create_table "meme_media", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "meme_id", null: false
     t.integer "position", default: 0, null: false
-    t.string "media_url", null: false
     t.string "media_type", null: false
     t.integer "width"
     t.integer "height"
@@ -82,7 +109,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.datetime "created_at", null: false
     t.index ["meme_id", "position"], name: "index_meme_media_on_meme_id_and_position", unique: true
     t.check_constraint "\"position\" >= 0", name: "meme_media_position_check"
-    t.check_constraint "media_type::text = ANY (ARRAY['image'::character varying, 'gif'::character varying, 'video'::character varying]::text[])", name: "meme_media_media_type_check"
+    t.check_constraint "media_type::text = ANY (ARRAY['image'::character varying::text, 'gif'::character varying::text, 'video'::character varying::text])", name: "meme_media_media_type_check"
   end
 
   create_table "meme_tags", primary_key: ["meme_id", "tag_id"], force: :cascade do |t|
@@ -118,8 +145,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.index ["moderator_id"], name: "index_moderation_actions_on_moderator_id"
     t.index ["report_id"], name: "index_moderation_actions_on_report_id"
     t.index ["target_type", "target_id"], name: "index_moderation_actions_on_target"
-    t.check_constraint "action::text = ANY (ARRAY['remove'::character varying, 'warn'::character varying, 'suspend'::character varying, 'ban'::character varying]::text[])", name: "moderation_actions_action_check"
-    t.check_constraint "target_type::text = ANY (ARRAY['Meme'::character varying, 'Comment'::character varying, 'User'::character varying]::text[])", name: "moderation_actions_target_type_check"
+    t.check_constraint "action::text = ANY (ARRAY['remove'::character varying::text, 'warn'::character varying::text, 'suspend'::character varying::text, 'ban'::character varying::text])", name: "moderation_actions_action_check"
+    t.check_constraint "target_type::text = ANY (ARRAY['Meme'::character varying::text, 'Comment'::character varying::text, 'User'::character varying::text])", name: "moderation_actions_target_type_check"
   end
 
   create_table "notifications", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -134,7 +161,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.index ["user_id", "created_at"], name: "index_notifications_on_user_id_and_created_at"
     t.index ["user_id", "type", "target_type", "target_id"], name: "index_notifications_for_grouping"
     t.index ["user_id"], name: "index_notifications_unread", where: "(read_at IS NULL)"
-    t.check_constraint "type::text = ANY (ARRAY['laugh'::character varying, 'comment'::character varying, 'follow'::character varying]::text[])", name: "notifications_type_check"
+    t.check_constraint "type::text = ANY (ARRAY['laugh'::character varying::text, 'comment'::character varying::text, 'follow'::character varying::text])", name: "notifications_type_check"
   end
 
   create_table "plans", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -146,7 +173,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.boolean "is_active", default: true, null: false
     t.datetime "created_at", null: false
     t.index ["slug"], name: "index_plans_on_slug", unique: true
-    t.check_constraint "\"interval\"::text = ANY (ARRAY['month'::character varying, 'year'::character varying]::text[])", name: "plans_interval_check"
+    t.check_constraint "\"interval\"::text = ANY (ARRAY['month'::character varying::text, 'year'::character varying::text])", name: "plans_interval_check"
     t.check_constraint "price_cents >= 0", name: "plans_price_cents_check"
   end
 
@@ -162,8 +189,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.index ["scope", "period", "period_start", "position"], name: "index_ranking_entries_for_leaderboard"
     t.index ["scope", "subject_id", "period", "period_start"], name: "index_ranking_entries_uniqueness", unique: true
     t.check_constraint "\"position\" > 0", name: "ranking_entries_position_check"
-    t.check_constraint "period::text = ANY (ARRAY['week'::character varying, 'month'::character varying]::text[])", name: "ranking_entries_period_check"
-    t.check_constraint "scope::text = ANY (ARRAY['user'::character varying, 'community'::character varying]::text[])", name: "ranking_entries_scope_check"
+    t.check_constraint "period::text = ANY (ARRAY['week'::character varying::text, 'month'::character varying::text])", name: "ranking_entries_period_check"
+    t.check_constraint "scope::text = ANY (ARRAY['user'::character varying::text, 'community'::character varying::text])", name: "ranking_entries_scope_check"
   end
 
   create_table "reports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -180,9 +207,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.index ["reporter_id"], name: "index_reports_on_reporter_id"
     t.index ["status", "created_at"], name: "index_reports_on_status_and_created_at"
     t.index ["target_type", "target_id"], name: "index_reports_on_target"
-    t.check_constraint "reason::text = ANY (ARRAY['spam'::character varying, 'hate'::character varying, 'nudity'::character varying, 'other'::character varying]::text[])", name: "reports_reason_check"
-    t.check_constraint "status::text = ANY (ARRAY['open'::character varying, 'resolved'::character varying, 'dismissed'::character varying]::text[])", name: "reports_status_check"
-    t.check_constraint "target_type::text = ANY (ARRAY['Meme'::character varying, 'Comment'::character varying, 'User'::character varying]::text[])", name: "reports_target_type_check"
+    t.check_constraint "reason::text = ANY (ARRAY['spam'::character varying::text, 'hate'::character varying::text, 'nudity'::character varying::text, 'other'::character varying::text])", name: "reports_reason_check"
+    t.check_constraint "status::text = ANY (ARRAY['open'::character varying::text, 'resolved'::character varying::text, 'dismissed'::character varying::text])", name: "reports_status_check"
+    t.check_constraint "target_type::text = ANY (ARRAY['Meme'::character varying::text, 'Comment'::character varying::text, 'User'::character varying::text])", name: "reports_target_type_check"
   end
 
   create_table "sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -207,8 +234,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.index ["plan_id"], name: "index_subscriptions_on_plan_id"
     t.index ["provider_ref"], name: "index_subscriptions_on_provider_ref", unique: true
     t.index ["user_id"], name: "index_subscriptions_on_user_id"
-    t.index ["user_id"], name: "index_subscriptions_one_current_per_user", unique: true, where: "((status)::text = ANY ((ARRAY['active'::character varying, 'past_due'::character varying])::text[]))"
-    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'past_due'::character varying, 'canceled'::character varying]::text[])", name: "subscriptions_status_check"
+    t.index ["user_id"], name: "index_subscriptions_one_current_per_user", unique: true, where: "((status)::text = ANY (ARRAY[('active'::character varying)::text, ('past_due'::character varying)::text]))"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'past_due'::character varying::text, 'canceled'::character varying::text])", name: "subscriptions_status_check"
   end
 
   create_table "tags", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -230,9 +257,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_03_000001) do
     t.datetime "created_at", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["username"], name: "index_users_on_username", unique: true
-    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'suspended'::character varying, 'banned'::character varying]::text[])", name: "users_status_check"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'suspended'::character varying::text, 'banned'::character varying::text])", name: "users_status_check"
   end
 
+  add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "blocks", "users", column: "blocked_id", on_delete: :cascade
   add_foreign_key "blocks", "users", column: "blocker_id", on_delete: :cascade
   add_foreign_key "comments", "comments", column: "parent_id"

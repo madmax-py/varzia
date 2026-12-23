@@ -102,6 +102,7 @@ GEM
     erubi (1.13.1)
     et-orbi (1.4.2)
       tzinfo
+    fastimage (2.4.3)
     ffi (1.17.4-aarch64-linux-gnu)
     ffi (1.17.4-aarch64-linux-musl)
     ffi (1.17.4-arm-linux-gnu)
@@ -347,6 +348,7 @@ DEPENDENCIES
   brakeman
   bundler-audit
   debug
+  fastimage
   image_processing (~> 2.3)
   kamal
   pg (~> 1.1)

@@ -11,3 +11,10 @@ banido:
   email: banido@example.com
   password_hash: <%= BCrypt::Password.create("password", cost: BCrypt::Engine::MIN_COST) %>
   status: banned
+
+ciclano:
+  username: ciclano
+  email: ciclano@example.com
+  password_hash: <%= BCrypt::Password.create("password", cost: BCrypt::Engine::MIN_COST) %>
+  display_name: Ciclano
+  status: active
