@@ -38,16 +38,29 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a reply to a reply joins the same conversation" do
+  test "a reply can answer another reply, in the same conversation" do
     root = comment(@ciclano, "raiz")
     first = comment(@ciclano, "um", parent: root)
 
     create_comment "dois", parent_id: first.id
-
     assert_response :created
-    assert_equal root.id, response.parsed_body.dig("comment", "parent_id")
-    assert_equal [ [ "raiz", 2 ] ], list["comments"].map { |item| item.values_at("body", "reply_count") }
-    assert_equal %w[ um dois ], bodies(parent: root.id)
+    second = response.parsed_body["comment"]
+    assert_equal [ first.id, root.id ], second.values_at("parent_id", "root_id")
+    create_comment "três", parent_id: second["id"]
+
+    item = list["comments"].sole
+    assert_equal [ "raiz", 3, %w[ um dois três ] ], [ item["body"], item["reply_count"], item["replies"].pluck("body") ]
+    assert_equal %w[ um dois três ], bodies(parent: root.id)
+  end
+
+  test "lists roots with only the start of each conversation" do
+    roots = 2.times.map { |i| comment(@ciclano, "raiz #{i}", created_at: i.minutes.ago) }
+    7.times { |i| roots.each { |root| comment(@ciclano, "#{root.body}, #{i}", parent: root, created_at: i.minutes.from_now) } }
+
+    items = list["comments"]
+    assert_equal [ 7, 7 ], items.pluck("reply_count")
+    assert_equal 5.times.map { |i| "raiz 1, #{i}" }, items.last["replies"].pluck("body")
+    assert_equal [ "raiz 1, 5", "raiz 1, 6" ], bodies(parent: roots.last.id, cursor: items.last["replies"].last["id"])
   end
 
   test "can't reply to a comment from another meme" do
@@ -88,6 +101,22 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], list["comments"]
   end
 
+  test "a deleted reply stays, without its content, and doesn't count" do
+    root = comment(@ciclano, "raiz")
+    middle = comment(@fulano, "segredo", parent: root)
+    comment(@ciclano, "folha", parent: middle)
+    middle.soft_delete
+
+    item = list["comments"].sole
+    assert_equal 1, item["reply_count"]
+    assert_equal [ [ true, nil, nil ], [ false, "folha", "ciclano" ] ], item["replies"].map { |reply| [ reply["deleted"], reply["body"], reply.dig("author", "username") ] }
+    create_comment "oi", parent_id: middle.id
+    assert_response :not_found
+
+    root.soft_delete
+    assert_equal [ [ true, 1 ] ], list["comments"].map { |comment| comment.values_at("deleted", "reply_count") }
+  end
+
   test "the meme's author can delete any comment on it, others only their own" do
     theirs = comment(@ciclano, "dele")
     mine = comment(@fulano, "meu")
@@ -106,7 +135,9 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     root = comment(beltrano, "bloqueado")
     comment(@ciclano, "resposta ao bloqueado", parent: root)
     visible = comment(@ciclano, "visível")
-    comment(beltrano, "resposta do bloqueado", parent: visible)
+    theirs = comment(beltrano, "resposta do bloqueado", parent: visible)
+    deeper = comment(@ciclano, "resposta à resposta", parent: theirs)
+    comment(@ciclano, "mais fundo ainda", parent: deeper)
 
     [ [ @fulano, beltrano ], [ beltrano, @fulano ] ].each do |blocker, blocked|
       block = Block.create!(blocker:, blocked:)

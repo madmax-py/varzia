@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -58,9 +58,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
     t.text "body", null: false
     t.datetime "deleted_at"
     t.datetime "created_at", null: false
+    t.uuid "root_id"
     t.index ["author_id"], name: "index_comments_on_author_id"
     t.index ["meme_id", "created_at"], name: "index_comments_on_meme_id_and_created_at"
     t.index ["parent_id"], name: "index_comments_on_parent_id"
+    t.index ["root_id", "created_at"], name: "index_comments_on_root_id_and_created_at"
+    t.check_constraint "(parent_id IS NULL) = (root_id IS NULL)", name: "comments_root_check"
   end
 
   create_table "communities", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -274,6 +277,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
   add_foreign_key "blocks", "users", column: "blocked_id", on_delete: :cascade
   add_foreign_key "blocks", "users", column: "blocker_id", on_delete: :cascade
   add_foreign_key "comments", "comments", column: "parent_id"
+  add_foreign_key "comments", "comments", column: "root_id"
   add_foreign_key "comments", "memes"
   add_foreign_key "comments", "users", column: "author_id"
   add_foreign_key "communities", "users", column: "owner_id"
