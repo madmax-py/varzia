@@ -45,12 +45,12 @@ class Meme < ApplicationRecord
   scope :older_than, ->(meme) { where("(memes.created_at, memes.id) < (?, ?)", meme.created_at, meme.id) }
   # The latest memes with more laughs than skulls, by the difference.
   scope :featured, -> {
-    where(created_at: FEATURED_WINDOW.ago..).where("#{SCORE} > 0").order(SCORE.desc, created_at: :desc, id: :desc)
+    where(created_at: FEATURED_WINDOW.ago..).where("memes.laugh_count > memes.skull_count").order(SCORE.desc, created_at: :desc, id: :desc)
   }
   # Keyset pagination over `featured`. Takes the score `meme` had when it was
   # listed, since it may have changed by the time the next page is asked for.
   scope :ranked_below, ->(meme, score) {
-    where("(#{SCORE}, memes.created_at, memes.id) < (?, ?, ?)", score, meme.created_at, meme.id)
+    where("(memes.laugh_count - memes.skull_count, memes.created_at, memes.id) < (?, ?, ?)", score, meme.created_at, meme.id)
   }
 
   scope :tagged, ->(slug) { where(id: MemeTag.joins(:tag).where(tags: { slug: }).select(:meme_id)) }
