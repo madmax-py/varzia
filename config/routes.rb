@@ -12,6 +12,10 @@ Rails.application.routes.draw do
   end
 
   resource :ranking, only: :show
+  resources :notifications, only: :index do
+    get :unread_count, on: :collection
+    post :read, on: :collection
+  end
   resources :tags, only: [ :index, :show ], param: :slug
 
   resources :memes, only: [ :index, :show, :create, :destroy ] do

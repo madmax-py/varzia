@@ -7,11 +7,17 @@ class Comment < ApplicationRecord
 
   has_many :replies, class_name: "Comment", foreign_key: :parent_id, inverse_of: :parent
 
+  # The comment being answered. It may be a reply, while the parent is always
+  # the root of the conversation.
+  attr_accessor :replied_to
+
   # Browsers send line breaks as CRLF, which would count twice in the limit.
   normalizes :body, with: ->(body) { body.gsub("\r\n", "\n").strip }
 
   validates :body, presence: true, length: { maximum: 1_000 }
   validate :parent_on_same_meme, :parent_is_root
+
+  after_create :notify
 
   scope :visible, -> { where(deleted_at: nil) }
   scope :roots, -> { where(parent_id: nil) }
@@ -37,6 +43,13 @@ class Comment < ApplicationRecord
   end
 
   private
+    # The meme's author hears once, even when the answer is to their comment.
+    def notify
+      answered = (replied_to || parent)&.author
+      Notification.notify(answered, :reply, actor: author, target: self) if answered
+      Notification.notify(meme.author, :comment, actor: author, target: self) unless meme.author == answered
+    end
+
     def parent_on_same_meme
       errors.add(:parent, "must belong to the same meme") if parent && parent.meme_id != meme_id
     end

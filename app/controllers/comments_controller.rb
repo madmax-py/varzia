@@ -38,6 +38,7 @@ class CommentsController < ApplicationController
     if attributes[:parent_id].present?
       replied = @meme.comments.visible_to(current_user).find(attributes[:parent_id])
       comment.parent_id = replied.parent_id || replied.id
+      comment.replied_to = replied
     end
 
     if comment.save
